@@ -1,0 +1,436 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>СберТройка | Антифрод</title>
+    <link rel="stylesheet" href="{% static 'fleet/styles.css' %}">
+</head>
+<body>
+    <header class="topbar">
+        <div class="brand">
+            <div class="brand-mark">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 3l7 3v5c0 4.7-2.9 8.8-7 10-4.1-1.2-7-5.3-7-10V6l7-3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+                    <path d="M9 12l2 2 4-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+            </div>
+            <div>
+                <h1>СберТройка | Антифрод</h1>
+                <p>Дашборд выявления мошенничества в льготном проезде</p>
+            </div>
+        </div>
+        <div class="topbar-actions">
+            <span class="region-pill">Региональные пороги</span>
+            {% if result %}
+                <span class="file-pill">{{ result.files_total }} файл(ов)</span>
+            {% else %}
+                <span class="file-pill">CSV / Excel / ZIP</span>
+            {% endif %}
+        </div>
+    </header>
+
+    <main class="page-shell">
+        <section class="upload-panel {% if result %}compact-upload{% endif %}">
+            <div class="upload-copy">
+                <span class="section-kicker">Загрузка отчетов</span>
+                <h2>Анализ фрода в системе льготного проезда</h2>
+                <p>Загрузите до 31 отчета. Можно передать CSV, TXT, Excel-файлы или ZIP-архив со смешанными форматами внутри.</p>
+            </div>
+
+            <form class="upload-form" method="post" enctype="multipart/form-data">
+                {% csrf_token %}
+                <label class="dropzone" for="reports">
+                    <input id="reports" name="reports" type="file" multiple accept=".csv,.txt,.xlsx,.xls,.xlsm,.xlsb,.ods,.odf,.odt,.zip">
+                    <span class="upload-icon">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M12 16V4m0 0L7 9m5-5l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                            <path d="M5 16v3h14v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                        </svg>
+                    </span>
+                    <strong>Выберите отчеты для анализа</strong>
+                    <span id="file-status">Поддерживаются: {{ supported_formats }}</span>
+                </label>
+                <button class="primary-action" type="submit">
+                    Запустить анализ
+                </button>
+            </form>
+
+            {% if error %}
+                <div class="alert error">{{ error }}</div>
+            {% endif %}
+        </section>
+
+        {% if not result %}
+            <section class="rules-preview">
+                <div class="section-heading">
+                    <span class="section-icon">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M12 3l7 3v5c0 4.7-2.9 8.8-7 10-4.1-1.2-7-5.3-7-10V6l7-3z" fill="none" stroke="currentColor" stroke-width="2"/>
+                        </svg>
+                    </span>
+                    <div>
+                        <h2>Правила выявления аномалий</h2>
+                        <p>Значения порогов будут рассчитаны автоматически по регионам после загрузки файлов.</p>
+                    </div>
+                </div>
+                <div class="rule-stack">
+                    {% for rule in default_rules %}
+                        <article class="rule-card tone-{{ forloop.counter }}">
+                            <span class="rule-number">{{ forloop.counter }}</span>
+                            <div>
+                                <h3>{{ rule.title }}</h3>
+                                <p>{{ rule.description }}</p>
+                            </div>
+                            <span class="threshold-chip">{{ rule.threshold }}</span>
+                        </article>
+                    {% endfor %}
+                </div>
+            </section>
+        {% endif %}
+
+        {% if result %}
+            <section class="results-head">
+                <div>
+                    <span class="section-kicker">Результаты анализа</span>
+                    <h2>{{ result.file_label }}</h2>
+                    <p>Период: {{ result.period }} | Регионов: {{ result.regions_total }} | Файлов: {{ result.files_total }}</p>
+                </div>
+                <div class="result-actions">
+                    {% for report in result.reports %}
+                        <a class="secondary-action" href="{{ report.url }}" download>{{ report.name }}</a>
+                    {% endfor %}
+                </div>
+            </section>
+
+            {% if result.warnings %}
+                <section class="alert warning">
+                    <strong>Предупреждения по качеству данных</strong>
+                    {% for warning in result.warnings %}
+                        <p>{{ warning.message }}</p>
+                    {% endfor %}
+                </section>
+            {% endif %}
+
+            <section class="metric-grid">
+                <article class="metric-card blue">
+                    <span>Всего транзакций</span>
+                    <strong>{{ result.rows }}</strong>
+                    <small>{{ result.period }}</small>
+                </article>
+                <article class="metric-card green">
+                    <span>Уникальных карт</span>
+                    <strong>{{ result.cards_total }}</strong>
+                    <small>Проанализировано</small>
+                </article>
+                <article class="metric-card orange">
+                    <span>Подозрительных карт</span>
+                    <strong>{{ result.suspicious_cards_total }}</strong>
+                    <small>{{ result.suspicious_cards_share }} от общего числа</small>
+                </article>
+                <article class="metric-card red">
+                    <span>Уровень риска</span>
+                    <strong>{{ result.risk_label }}</strong>
+                    <small>Порог: {{ result.suspicious_cards_share }}</small>
+                </article>
+                <article class="metric-card violet">
+                    <span>Правил активно</span>
+                    <strong>{{ result.rules_total }}</strong>
+                    <small>Адаптивные фильтры</small>
+                </article>
+                <article class="metric-card pink">
+                    <span>Доля бесплатных поездок</span>
+                    <strong>{{ result.free_trip_share }}</strong>
+                    <small>По полю SUMM</small>
+                </article>
+            </section>
+
+            <nav class="tabs" aria-label="Разделы дашборда">
+                <button class="tab-button active" type="button" data-tab="overview">Обзор</button>
+                <button class="tab-button" type="button" data-tab="cards">Карты</button>
+                <button class="tab-button" type="button" data-tab="routes">Маршруты</button>
+                <button class="tab-button" type="button" data-tab="terminals">Терминалы</button>
+                <button class="tab-button" type="button" data-tab="rules">Правила</button>
+                <button class="tab-button" type="button" data-tab="exports">Экспорт</button>
+            </nav>
+
+            <section class="tab-panel active" data-panel="overview">
+                <div class="dashboard-grid">
+                    <article class="interactive-card wide">
+                        <div class="interactive-head">
+                            <div>
+                                <h3>Интерактивная карта риска</h3>
+                                <p>Переключайте слой анализа и смотрите значения по наведению.</p>
+                            </div>
+                            <div class="chart-toolbar" data-chart-target="overview">
+                                <button class="chart-switch active" type="button" data-dataset="rules" data-value="cardsHit" data-unit="карт">Правила</button>
+                                <button class="chart-switch" type="button" data-dataset="routes" data-value="suspiciousTx" data-unit="операций">Маршруты</button>
+                                <button class="chart-switch" type="button" data-dataset="terminals" data-value="riskScore" data-unit="баллов">Терминалы</button>
+                            </div>
+                        </div>
+                        <div id="overview-interactive" class="interactive-chart" data-empty="Загрузите отчет для построения графика"></div>
+                    </article>
+                    {% if result.charts.overall_distribution %}
+                        <article class="chart-card wide">
+                            <h3>{{ result.charts.overall_distribution.title }}</h3>
+                            <p>Глобальное распределение активности карт с адаптивным порогом.</p>
+                            <img src="{{ result.charts.overall_distribution.url }}" alt="{{ result.charts.overall_distribution.title }}">
+                        </article>
+                    {% endif %}
+                    {% if result.charts.rule_counts %}
+                        <article class="chart-card">
+                            <h3>{{ result.charts.rule_counts.title }}</h3>
+                            <p>Сколько карт попало под каждый фильтр.</p>
+                            <img src="{{ result.charts.rule_counts.url }}" alt="{{ result.charts.rule_counts.title }}">
+                        </article>
+                    {% endif %}
+                    {% if result.charts.learned_thresholds %}
+                        <article class="chart-card">
+                            <h3>{{ result.charts.learned_thresholds.title }}</h3>
+                            <p>Пороги, рассчитанные по распределениям регионов.</p>
+                            <img src="{{ result.charts.learned_thresholds.url }}" alt="{{ result.charts.learned_thresholds.title }}">
+                        </article>
+                    {% endif %}
+                </div>
+            </section>
+
+            <section class="tab-panel" data-panel="cards">
+                <div class="dashboard-grid">
+                    <article class="interactive-card wide">
+                        <div class="interactive-head">
+                            <div>
+                                <h3>Топ подозрительных карт</h3>
+                                <p>Сравнение карт по дневной нагрузке, частоте и числу сработавших фильтров.</p>
+                            </div>
+                            <div class="chart-toolbar" data-chart-target="cards">
+                                <button class="chart-switch active" type="button" data-dataset="cards" data-value="maxDay" data-unit="поездок/день">День</button>
+                                <button class="chart-switch" type="button" data-dataset="cards" data-value="fiveMin" data-unit="за 5 минут">5 минут</button>
+                                <button class="chart-switch" type="button" data-dataset="cards" data-value="hour" data-unit="за час">Час</button>
+                                <button class="chart-switch" type="button" data-dataset="cards" data-value="rules" data-unit="правил">Правила</button>
+                            </div>
+                        </div>
+                        <div id="cards-interactive" class="interactive-chart"></div>
+                    </article>
+                    <article class="data-card wide">
+                        <h3>Детали подозрительных карт</h3>
+                        <div class="record-list">
+                            {% for card in result.top_cards %}
+                                <div class="record-row">
+                                    <span class="rank">{{ forloop.counter }}</span>
+                                    <div class="record-main">
+                                        <strong>{{ card.card_id }}</strong>
+                                        <span>Регион {{ card.region }} | {{ card.rules }} правил | {{ card.max_day }} поездок/день</span>
+                                        <div class="chips">
+                                            <span>5 минут: {{ card.five_min }}</span>
+                                            <span>Минута: {{ card.minute }}</span>
+                                            <span>Час: {{ card.hour }}</span>
+                                            {% for flag in card.flags %}
+                                                {% if flag %}<span>{{ flag }}</span>{% endif %}
+                                            {% endfor %}
+                                        </div>
+                                    </div>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    </article>
+                </div>
+            </section>
+
+            <section class="tab-panel" data-panel="routes">
+                <div class="dashboard-grid">
+                    <article class="interactive-card wide">
+                        <div class="interactive-head">
+                            <div>
+                                <h3>Маршруты с подозрительными операциями</h3>
+                                <p>Оценка маршрутов по объему подозрительных поездок и доле риска.</p>
+                            </div>
+                            <div class="chart-toolbar" data-chart-target="routes">
+                                <button class="chart-switch active" type="button" data-dataset="routes" data-value="suspiciousTx" data-unit="операций">Операции</button>
+                                <button class="chart-switch" type="button" data-dataset="routes" data-value="share" data-unit="%">Доля</button>
+                            </div>
+                        </div>
+                        <div id="routes-interactive" class="interactive-chart"></div>
+                    </article>
+                    <article class="data-card wide">
+                        <h3>Статистика по маршрутам</h3>
+                        <div class="record-list">
+                            {% for route in result.top_routes %}
+                                <div class="record-row">
+                                    <span class="rank">{{ forloop.counter }}</span>
+                                    <div class="record-main">
+                                        <strong>Маршрут {{ route.route }}</strong>
+                                        <span>{{ route.suspicious_tx }} подозрительных из {{ route.total_tx }} поездок | {{ route.share }}</span>
+                                        <small>{{ route.carrier }}</small>
+                                        <p>{{ route.reasons }}</p>
+                                    </div>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    </article>
+                </div>
+            </section>
+
+            <section class="tab-panel" data-panel="terminals">
+                <div class="dashboard-grid">
+                    <article class="interactive-card wide">
+                        <div class="interactive-head">
+                            <div>
+                                <h3>Терминалы, требующие проверки</h3>
+                                <p>Сводный риск-скор, подозрительные операции и пиковая нагрузка.</p>
+                            </div>
+                            <div class="chart-toolbar" data-chart-target="terminals">
+                                <button class="chart-switch active" type="button" data-dataset="terminals" data-value="riskScore" data-unit="баллов">Риск</button>
+                                <button class="chart-switch" type="button" data-dataset="terminals" data-value="suspiciousTx" data-unit="операций">Операции</button>
+                                <button class="chart-switch" type="button" data-dataset="terminals" data-value="peak" data-unit="/мин">Пик</button>
+                            </div>
+                        </div>
+                        <div id="terminals-interactive" class="interactive-chart"></div>
+                    </article>
+                    <article class="data-card wide">
+                        <h3>Терминалы, требующие проверки</h3>
+                        <div class="record-list">
+                            {% for terminal in result.top_terminals %}
+                                <div class="record-row">
+                                    <span class="rank">{{ forloop.counter }}</span>
+                                    <div class="record-main">
+                                        <strong>{{ terminal.terminal }}</strong>
+                                        <span>Риск-скор {{ terminal.risk_score }} | {{ terminal.suspicious_tx }} подозрительных операций | пик {{ terminal.peak }}/мин</span>
+                                        <p>{{ terminal.reasons }}</p>
+                                    </div>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    </article>
+                </div>
+            </section>
+
+            <section class="tab-panel" data-panel="rules">
+                <div class="dashboard-grid">
+                    <article class="interactive-card wide">
+                        <div class="interactive-head">
+                            <div>
+                                <h3>Интерактивные правила и пороги</h3>
+                                <p>Сравнение срабатываний правил и рассчитанных региональных порогов.</p>
+                            </div>
+                            <div class="chart-toolbar" data-chart-target="rules">
+                                <button class="chart-switch active" type="button" data-dataset="rules" data-value="cardsHit" data-unit="карт">Срабатывания</button>
+                                <button class="chart-switch" type="button" data-dataset="thresholds" data-value="value" data-unit="порог">Пороги</button>
+                            </div>
+                        </div>
+                        <div id="rules-interactive" class="interactive-chart"></div>
+                    </article>
+                    <article class="data-card wide">
+                        <h3>Правила выявления аномалий</h3>
+                        <div class="rule-stack">
+                            {% for rule in result.rules %}
+                                <article class="rule-card tone-{{ forloop.counter }}">
+                                    <span class="rule-number">{{ forloop.counter }}</span>
+                                    <div>
+                                        <h3>{{ rule.title }}</h3>
+                                        <p>{{ rule.description }}</p>
+                                        <small>{{ rule.cards_hit }} карт | {{ rule.share }}</small>
+                                    </div>
+                                    <span class="threshold-chip">{{ rule.threshold }}</span>
+                                </article>
+                            {% endfor %}
+                        </div>
+                    </article>
+                    <article class="data-card wide">
+                        <div class="threshold-heading">
+                            <div>
+                                <span class="section-kicker">Команда + аналитики</span>
+                                <h3>Почему именно такие пороги</h3>
+                            </div>
+                            <span class="mode-pill">Простой вывод + статистика</span>
+                        </div>
+                        <p class="threshold-intro">
+                            Это не ручные цифры. Движок сначала смотрит, как обычно ведут себя карты в каждом регионе,
+                            а затем отмечает значения, которые уже похожи на редкое и подозрительное поведение.
+                        </p>
+                        <div class="threshold-table">
+                            {% for learned in result.learned_rules %}
+                                <div class="threshold-row">
+                                    <span class="threshold-region">{{ learned.region_label }}</span>
+                                    <strong>{{ learned.title }}</strong>
+                                    <div class="plain-explain">
+                                        <span>Простыми словами</span>
+                                        <p>{{ learned.human_threshold }}</p>
+                                        <small>{{ learned.human_baseline }}</small>
+                                    </div>
+                                    {% if learned.explanation %}
+                                        <em>{{ learned.explanation }}</em>
+                                    {% endif %}
+                                    <details class="analyst-details">
+                                        <summary>Для статистиков и аналитиков</summary>
+                                        <div class="stat-strip">
+                                            {% for stat in learned.baseline_stats %}
+                                                <span>
+                                                    <b>{{ stat.value }}</b>
+                                                    {{ stat.label }}
+                                                </span>
+                                            {% endfor %}
+                                        </div>
+                                        <div class="technical-grid">
+                                            <span>Метрика: <b>{{ learned.metric }}</b></span>
+                                            <span>Смысл: <b>{{ learned.metric_label }}</b></span>
+                                            <span>Порог: <b>{{ learned.technical_threshold }}</b></span>
+                                            <span>Карт в расчете: <b>{{ learned.cards_used }}</b></span>
+                                        </div>
+                                        <small class="threshold-method">{{ learned.analyst_method }}</small>
+                                    </details>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    </article>
+                </div>
+            </section>
+
+            <section class="tab-panel" data-panel="exports">
+                <article class="data-card wide">
+                    <h3>Файлы для аналитиков и будущего дашборда</h3>
+                    <p>PDF подходят для передачи команде, CSV/JSON можно подключать к фронтенду или BI-слою.</p>
+                    <div class="export-grid">
+                        {% for report in result.reports %}
+                            <a href="{{ report.url }}" download>{{ report.name }}</a>
+                        {% endfor %}
+                        {% for item in result.data_files %}
+                            <a href="{{ item.url }}" download>{{ item.name }}</a>
+                        {% endfor %}
+                    </div>
+                </article>
+            </section>
+        {% endif %}
+    </main>
+
+    <footer class="footer">
+        <strong>СберТройка | Система антифрод-мониторинга</strong>
+        <span>Адаптивные региональные правила | Версия для аналитика</span>
+    </footer>
+
+    {% if result %}
+        {{ result.chart_data|json_script:"dashboard-data" }}
+    {% endif %}
+
+    <script>
+        const input = document.querySelector("#reports");
+        const statusLabel = document.querySelector("#file-status");
+        if (input && statusLabel) {
+            input.addEventListener("change", () => {
+                const names = Array.from(input.files).map((file) => file.name);
+                statusLabel.textContent = names.length ? names.join(", ") : statusLabel.textContent;
+            });
+        }
+
+        document.querySelectorAll(".tab-button").forEach((button) => {
+            button.addEventListener("click", () => {
+                document.querySelectorAll(".tab-button").forEach((item) => item.classList.remove("active"));
+                document.querySelectorAll(".tab-panel").forEach((item) => item.classList.remove("active"));
+                button.classList.add("active");
+                document.querySelector(`[data-panel="${button.dataset.tab}"]`).classList.add("active");
+            });
+        });
+    </script>
+    <script src="{% static 'fleet/dashboard.js' %}"></script>
+</body>
+</html>
